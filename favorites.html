@@ -110,7 +110,9 @@ For syntax description of Links, see help.html
 /** Chromium (Chrome, Edge) but also Firefox */
 @media screen and (-webkit-min-device-pixel-ratio: 0) and (min-resolution: 0.001dpcm) {
 	.dark-theme {
-		--background: #3B3B3B;
+		--background: #3E3E3E;
+		--background2: #2C2C2C;
+		--background-f: color(from var(--background2) srgb r g b / var(--background-opacity));
 	}
 	.light-theme {
 		--background: #F7F7F7;
