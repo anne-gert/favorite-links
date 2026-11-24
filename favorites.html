@@ -988,6 +988,11 @@ const CheckboxError = 'char:!FF!';
 const CleanTagEmpty = '*Empty';
 const CleanTagInvalid = '*';
 
+// Default filter visibility: 'no', 'always', 'dynamic' (display on leader)
+let FilterShow = 'dynamic';
+// Single character that triggers filtering Items.
+const FilterLeader = '/';
+
 // These messages can have a prefix '[C:fff]' where:
 // - C: Category. 'W'=Warning, 'I'=Info
 // - fff: Flags: This string may include any of the following characters:
@@ -1134,7 +1139,12 @@ page can be edited by going to the Settings (gears (&#x2699;) icon) and just
 edit and save the textual configuration. Optionally, this configuration can be
 maintained in a separate text file and copy-pasted into the Settings.
 <br>
-Drag-and-Drop of URL links and text is also supported.
+<a href="docs/drag-and-drop.html">Drag-and-Drop</a> of URL links and text is
+also supported.
+<br>
+If the page contains are many URLs, it can be <a
+href="docs/search.html#filter">filtered</a> by prepending '/' in the search
+box.
 <br>
 Since GitHub provides for a way to serve HTML pages directly, this can be used
 to open and use favorites.html directly from <a
@@ -1654,6 +1664,64 @@ function logTimer(logfunc, message, details = null) {
 	};
 	logfunc(msg);
 	return timer;
+}
+
+// }}}
+
+// Global Listeners {{{
+
+const GlobalKeyDown = CreateGlobalListener('keydown');
+
+// Add a new event listener for the specified type.
+// Use the set() method to set handlers.
+function CreateGlobalListener(evType, element = window, useCapture = false) {
+	let _handlers = {};
+	let _fallback = null;
+
+	// Set the global handler to look through _handlers and call the first.
+	element.addEventListener(evType, ev => {
+		for (let h in _handlers) {
+			k = h.split(':');
+			if (isKey(ev, k[0], k[1])) {
+				LogSearch.log(`GlobalListener: match '${evType}' '${h}'`);
+				_handlers[h](ev);
+				return;
+			}
+		}
+		if (_fallback) {
+			LogSearch.log(`GlobalListener: match '${evType}' fallback`);
+			_fallback(ev);
+			return;
+		}
+	}, useCapture);
+
+	// Set a new handler for this modifiers/key combination.
+	// See isKey() for the definition.
+	function set(modifiers, key, handler) {
+		let k = modifiers + ':' + key;
+		LogSearch.log(`GlobalListener: set '${evType}' '${k}'`);
+		_handlers[k] = handler;
+	}
+
+	// Remove the handler for this modifiers/key combination.
+	// Reverse of set().
+	function remove(modifiers, key) {
+		let k = modifiers + ':' + key;
+		LogSearch.log(`GlobalListener: remove '${evType}' '${k}'`);
+		delete _handlers[k];
+	}
+
+	// Set a fallback handler if no specific handler is known.
+	function fallback(handler) {
+		_fallback = handler;
+	}
+
+	// Return the object.
+	return {
+		set : set,
+		remove : remove,
+		default : fallback,
+	};
 }
 
 // }}}
@@ -4171,7 +4239,8 @@ function render(parsed, container, cancel) {
 		let addSubContainer;  //function to add a container to put the subItems into
 		let addClosingElements = null;  //optional function to add closing elements to the container
 		let meExpanded = null;  //function that returns if this item is expanded
-		let boxContainer = null;  //optional function that returns container for Item+children
+		let meExpand = null;  //function that changes the expand behavior to 'expanded', 'collapsed' or default
+		let boxContainer = null;  //optional function that returns container for Item+Children
 		// Create element container
 		if (level == 1) {
 			// Render Item as Section
@@ -4194,6 +4263,7 @@ function render(parsed, container, cancel) {
 			addClosingElements = function() {
 				let closingElements = document.createElement('hr');
 				container.appendChild(closingElements);
+				return [ closingElements ];
 			}
 		} else if (level == 2) {
 			// Render Item as Block
@@ -4226,9 +4296,9 @@ function render(parsed, container, cancel) {
 						}
 					}
 					meExpanded = () => isExpanded;
-					let displayExpandState = function() {
-						LogBlockExpand.debug('Display isExpanded for \'' + myPath + '\' as ' + isExpanded);
-						if (isExpanded) {
+					let displayExpandState = expand => {
+						LogBlockExpand.debug(`Display '${myPath}' as ${expand ? 'expanded' : 'collapsed'}`);
+						if (expand) {
 							// Expand this block
 							_blockContainer.classList.remove('collapsed');
 							_blockContainer.classList.add('expanding');
@@ -4256,11 +4326,11 @@ function render(parsed, container, cancel) {
 						isExpanded = !isExpanded;
 						LogBlockExpand.debug('Set isExpanded for \'' + name + '\' to ' + isExpanded);
 						Data.writeItemExpanded(myPath, isExpanded);
-						displayExpandState();
+						displayExpandState(isExpanded);
 					};
 					addClosingElements = function() {
 						// Display the initial state
-						//displayExpandState();  //display initial state
+						//displayExpandState(isExpanded);  //display initial state
 						if (isExpanded) {
 							_blockContainer.classList.add('expanded');
 							expandIcon.title = 'Hide';
@@ -4268,7 +4338,25 @@ function render(parsed, container, cancel) {
 							_blockContainer.classList.add('collapsed');
 							expandIcon.title = 'Show';
 						}
-					}
+						return [];
+					};
+					let _expandOverride = null;  //true, false, null
+					meExpand = behavior => {
+						let currOpen = _expandOverride ?? isExpanded;
+						let newOpen;
+						if (behavior === 'expanded') {
+							newOpen = _expandOverride = true;
+						} else if (behavior === 'collapsed') {
+							newOpen = _expandOverride = false;
+						} else if (behavior === 'default') {
+							newOpen = isExpanded;
+							_expandOverride = null;
+						}
+						// Animate the change
+						if (newOpen != currOpen) displayExpandState(newOpen);
+						// Hide icon if overriden
+						expandIcon.style.visibility = _expandOverride !== null ? 'hidden' : '';
+					};
 				}
 				return _blockContainer;
 			}
@@ -4339,6 +4427,7 @@ function render(parsed, container, cancel) {
 				parent: parent,
 				visible: parent?.visible ?? True,
 				path: myPath,
+				meExpand: meExpand,
 			};
 			rendered.push(renderedItem);
 		} else {
@@ -4346,10 +4435,14 @@ function render(parsed, container, cancel) {
 			renderedItem = {
 				ctl: itemContainer,
 				box: null,
+				rels: [],
 				link: link,
+				follow: null,  //set later
 				parent: parent,
 				visible: parent?.visible ?? True,  //main item always visible if parent is
 				path: myPath,
+				fullName: null,  //set later
+				meExpand: meExpand,
 			};
 			if (boxContainer) renderedItem.box = boxContainer();
 			rendered.push(renderedItem);
@@ -4388,6 +4481,8 @@ function render(parsed, container, cancel) {
 				if (tooltip != null)
 					hyperlink.title = tooltip;
 				textContainer_maybe = hyperlink;  //hyperlink can serve as textContainer
+				// Go to link by simulating a click
+				renderedItem.follow = () => hyperlink.click();
 			}
 
 			// Create icon_control
@@ -4440,6 +4535,7 @@ function render(parsed, container, cancel) {
 			}
 
 			// Create a textContainer if necessary and add it to linkContainer
+			let plainText = '';
 			if (name != null) {
 				if (textContainer_maybe != null) {
 					// This control can serve as textContainer
@@ -4499,17 +4595,24 @@ function render(parsed, container, cancel) {
 					//LogRender.devlog('Found *...*: ' + parts.length + ' elements', parts);
 					let i = 0;
 					// Add first literal
-					addElem(parts[i++]);
+					let t = parts[i++];
+					addElem(t);
+					plainText += t;
 					while (i < parts.length-1) {
 						openElem('strong');
 						addElem(parts[i++], 'delim-open');  //opening delimiter
-						addElem(parts[i++], 'delim-text');  //delimited text
+						t = parts[i++];
+						addElem(t, 'delim-text');  //delimited text
+						plainText += t;
 						addElem(parts[i++], 'delim-close');  //closing delimiter
 						closeElem();
-						addElem(parts[i++]);  //inbetween text
+						t = parts[i++];
+						addElem(t);  //inbetween text
+						plainText += t;
 					}
 				} else {
 					addElem(name);
+					plainText = name;
 				}
 				if (checkbox.present) {
 					// This is a checkbox item, give the name the correct class
@@ -4518,6 +4621,13 @@ function render(parsed, container, cancel) {
 					setTextClass('link-name', true);
 				}
 			}
+			// Construct renderedItem.fullName
+			plainText.replace(/^\s+|\s+$/, '')  //remove leading+training whitespace
+				.replace(/\s+/, ' ');  //replace multiple whitespace by single space
+			let fullName = parent?.fullName ?? '';
+			if (fullName != '') fullName += ' ';
+			fullName += plainText;
+			renderedItem.fullName = fullName;
 
 			// Add checkbox to the itemContainer
 			if (checkbox.present && checkbox.place == 'B') {
@@ -4554,7 +4664,8 @@ function render(parsed, container, cancel) {
 		}
 		// Add closing elements
 		if (addClosingElements) {
-			addClosingElements();
+			let els = addClosingElements();
+			renderedItem.rels.push(...els);
 		}
 
 		return rendered;
@@ -5104,8 +5215,13 @@ var FillScaler = new ResizeObserver(function(entries) {
 // - parent: RenderedItem object of the parent, null if in rootLinks.
 // - ctl: DOM element that displays this link.
 // - box: DOM element that holds the entire bounding box that this Item should respond to (may be null).
+// - rels: Array with other, related elements that are added for this Item at top-level in its container.
 // - visible: Function that returns if this Item and all its parents are expanded (true) or collapsed (false).
+// - meExpand: If set, calling this function overrides expand state of Blocks.
 // - path: The path of this Item as used by isExpanded().
+// - fullName: Full name (including parents' names) of this Item's name as used for filtering.
+// - filterIn: To store the filter result (2=match, 1=child matches, 0=no match).
+// - follow: If set, calling this function will follow the Item's URL.
 let RenderedItems = null;
 
 // All RendereedItems have a parent.
@@ -5595,6 +5711,174 @@ function addSearchButtons(parsed, searchBox, container) {
 	}
 }
 
+// Global event handlers for global element (SearchBox).
+let SearchBoxBeforeKeyDown = null, SearchBoxAfterKeyUp = null;
+
+// Add events to searchBox, so it functions as a filter
+// Process the filter and update the elements in RenderedItems.
+function addFilterFunction(params) {
+	let searchBox = params.box;
+	// Attach KeyDown handler
+	let filterStr = null;  //the filter that is currently applied, null if not in filter mode
+	let doShow = (ctl, fin) => {
+		if (ctl) {
+			ctl.style.display = (fin === 0) ? 'none' : '';
+			//let borders = [ '2px solid red', '2px dotted green', '2px solid green' ];
+			//ctl.style.border = borders[fin];
+		}
+	};
+	let doFilter = newFilter => {
+		if (newFilter != filterStr) {
+			filterStr = newFilter;
+			if (filterStr != null) {
+				// filterStr is the needle to search for:
+				// - Escape all Regex chars to do string search.
+				// - Take '*' (now '\\*') and multiple whitespace to mean any chars.
+				//   Use /.*?/, because I expect small ranges
+				//   Note: Match even number of whitespace, so that an odd number forces a literal whitespace
+				let filterRe = RegExp.escape(filterStr.replace(/(\s\s)+/, '*')).replace(/\\\*/, '.*?');
+				LogSearch.log(`Filter='${filterRe}'`);
+				filterRe = new RegExp(filterRe, 'i');
+				// Update display for new filter
+				// Reset filter result
+				for (let i = 0; i < RenderedItems.length; ++i) {
+					RenderedItems[i].filterIn = null;
+				}
+				// Apply new filter
+				// Result: filterIn: 0=no match; 2=match; 1=child matches
+				for (let i = 0; i < RenderedItems.length; ++i) {
+					let item = RenderedItems[i];
+					if (item.filterIn) continue;  //already matched
+					let match = item.fullName?.match(filterRe);
+					item.filterIn = match ? 2 : 0;  //item matches or not
+					if (match) {
+						// Include parents
+						let p = item;
+						while ((p = p.parent) && p.filterIn < 1) {
+							p.filterIn = 1;
+						}
+					}
+				}
+			} else {
+				// Reset filter result
+				for (let i = 0; i < RenderedItems.length; ++i) {
+					RenderedItems[i].filterIn = 2;
+				}
+			}
+			// Mark the selected items
+			for (let i = 0; i < RenderedItems.length; ++i) {
+				let item = RenderedItems[i];
+				doShow(item.ctl, item.filterIn);
+				doShow(item.box, item.filterIn);
+				if (item.rels)
+					for (let i = 0; i < item.rels.length; ++i)
+						doShow(item.rels[i], item.filterIn);
+			}
+		}
+	};
+	let doExpandAll = behavior => {
+		for (let i = 0; i < RenderedItems.length; ++i) {
+			let item = RenderedItems[i];
+			item.meExpand?.call(item, behavior);
+		}
+	};
+	let labels;
+	// Use U+00A0 (no break space) and U+3000 (wide nbsp) to make length similar to 'Search:'
+	if (params.leader == '') {
+		// No special Search mode
+		labels = [ 'Filter:', 'Filter:' ];
+	} else {
+		labels = [ 'Search:', '\u3000Filter:' ];
+	}
+	let setLabel = on => document.getElementById('LblSearch').textContent = labels[on];
+	setLabel(0);
+	let startFiltering = () => {
+		LogSearch.log('Start Filter');
+		filterStr = '';
+		doExpandAll('expanded');
+		setLabel(1);
+	};
+	let stopFiltering = () => {
+		LogSearch.log('Stop Filter');
+		doFilter(null);
+		doExpandAll('default');
+		setLabel(0);
+	};
+	SearchBoxBeforeKeyDown ||= CreateGlobalListener('keydown', searchBox, true);
+	SearchBoxAfterKeyUp ||= CreateGlobalListener('keyup', searchBox);
+	SearchBoxBeforeKeyDown.set('', 'Enter', ev => {
+		if (filterStr != null) {
+			ev.preventDefault();  //do not activate search button
+			// Find the uniquely selectable Item
+			let sel = [ false, null, null ];  //candiate selections per filterIn value
+			for (let i = 0; i < RenderedItems.length; ++i) {
+				let item = RenderedItems[i];
+				let fin = item.filterIn;
+				if (fin === 0) continue;  //is filtered out
+				if (!item.follow) continue;  //has no url
+				// Add this candiate
+				if (sel[fin] == null) {  //1st match
+					sel[fin] = item;
+				} else if (sel[fin] !== false) {  //2nd match
+					sel[fin] = false;
+				}
+				// Evaluate candidates
+				if (sel[1] === false && sel[2] === false) {
+					LogSearch.warn('Cannot select: Multiple Items match');
+					break;
+				}
+			}
+			LogSearch.debug('Selected: ', sel);
+			sel = sel[2] ?? sel[1];  //prefer actual match over parent match
+			if (sel) {
+				LogSearch.important(`Go to unique URL '${sel.link.url}'`);
+				//window.setTimeout(sel.follow, 5000);
+				sel.follow();
+			} else {
+				LogSearch.warn('Cannot select: No unique url');
+			}
+		}
+	});
+	let resetFilter = ev => {
+		if (filterStr != null) {
+			searchBox.value = '';
+			stopFiltering();
+		}
+		params.onExit?.call();  //is ok to call when already exited
+	};
+	GlobalKeyDown.set('', 'Escape', resetFilter);
+	GlobalKeyDown.set('c', 'c', resetFilter);
+	SearchBoxAfterKeyUp.default(ev => {
+		//LogSearch.debug(`KeyUp bubble '${ev.key}'/${ev.code}, value='${searchBox.value}'`);
+		let ll = params.leader.length;
+		if (ll > 0) {
+			// Filter if Leader is present, handle start/stop
+			if (searchBox.value.substring(0, ll) == params.leader) {
+				if (filterStr == null) {
+					startFiltering();
+				}
+				doFilter(searchBox.value.substring(ll));
+			} else if (filterStr != null) {
+				stopFiltering();
+				// If no Leader, then stop is same as exit
+				if (ll == 0) params.onExit?.call();
+			}
+		} else {
+			// Always filter, handle start/stop with empty/non-empty
+			if (searchBox.value.length > 0) {
+				if (filterStr == null) {
+					startFiltering();
+				}
+				doFilter(searchBox.value);
+			} else {
+				if (filterStr != null) {
+					stopFiltering();
+				}
+			}
+		}
+	});
+}
+
 // }}}
 
 // Edit Settings {{{
@@ -5737,29 +6021,31 @@ function initSettingsPanel() {
 		setUnicodeText(iconHelp, '?');
 		setUnicodeText(iconCancel, UNICODE_CANCELLATION, UNICODE_CROSS_MARK + UNICODE_VARIATION_SELECTOR_15, 'X');
 
-		// Configure settingsPanel
-		settingsPanel.onkeydown = function(e) {
-			if (isKey(e, 'c', 's')) {  //Ctrl-S
+		// Configure global key events
+		GlobalKeyDown.set('c', 's', function(e) {  //Ctrl-S
+			if (visible) {
 				if (getLinksReadOnly()) return false;  //silently discard
-				if (visible) hideSettings(true);
-				return false;  //stop default button action
+				hideSettings(true);
+				e.preventDefault();  //stop default button action
 			}
-			return true;
-		};
-		// Bind entire document
-		window.addEventListener('keydown', function(e) {
-			if (isKey(e, 'c', 'e')) {  //Ctrl-E
-				if (visible) {  //only if Settings visible
-					hideSettings(false);
-					e.preventDefault();
-					return false;  //stop default button action
-				}
-			} else if (isKey(e, 'c', 'r')) {  //Ctrl-R
-				if (visible) {  //only if Settings visible
-					hideSettings('clear');
-				}
+		});
+		GlobalKeyDown.set('c', 'e', function(e) {  //Ctrl-E
+			if (visible) {  //only if Settings visible
+				hideSettings(false);
+				e.preventDefault();  //stop default button action
 			}
-			return true;
+		});
+		GlobalKeyDown.set('c', 'r', function(e) {  //Ctrl-R
+			if (visible) {  //only if Settings visible
+				hideSettings('clear');
+				e.preventDefault();  //stop default button action
+			}
+		});
+		settingsPanel.addEventListener('keydown', ev => {
+			if (visible && ev.key == FilterLeader) {
+				// Do not trigger global handler to start filtering
+				ev.stopPropagation();
+			}
 		});
 
 		// Create hidden warnings
@@ -7491,32 +7777,105 @@ function processLinks(links, cancel = null) {
 	if (cancel()) return;
 
 	// Fill SearchForm
+	// The SearchBox can be used in the following ways:
+	//   does- |   does- || Initial |     On |     On |      On |   On
+	//  Search |  Filter ||    Show |  Enter |   Exit |   Start | Stop
+	// --------|---------||---------|--------|--------|---------|------
+	//   false |      no ||      No |      - |      - |       - |    -
+	//   false | dynamic ||      No |   Show |   Hide |   Start | Stop
+	//   false |  always ||     Yes |  Focus |      - |   Start | Stop
+	//    true |      no ||     Yes |      - |      - |       - |    -
+	//    true | dynamic ||     Yes |  Focus |      - |   Start | Stop
+	//    true |  always ||     Yes |  Focus |      - |   Start | Stop
+	// Generally (handled between here and addFilterFunction):
+	// - On Enter: When FilterLeader is pressed for the first time.
+	// - On Exit: When Escape or Ctrl-C is pressed.
+	// - On Start: When FilterString became non-empty.
+	// - On Stop: When FilterString became empty.
 	timer2 = logTimer(LogInit.important, 'Render SearchButtons...');
-	let searchForm = document.getElementById('SearchForm');
+	let doesSearch = parsed.searchButtonDefs != null && parsed.searchButtonDefs.length > 0;
+	let doesFilter = FilterShow;
 	// Use a static input field, so that the browser retains its contents
 	// after going back to this page.
-	if (parsed.searchButtonDefs != null && parsed.searchButtonDefs.length > 0) {
-		// There are SearchButtens, fill SearchForm
-		LogInit.log('There are ' + parsed.searchButtonDefs.length + ' SearchButtonDefs');
-		// Focus SearchBox
-		let searchBox = document.getElementById('SearchBox');
-		if (searchBox) {
-			LogInit.log('Hide & focus SearchForm');
+	let searchForm = document.getElementById('SearchForm');
+	let searchBox = document.getElementById('SearchBox');
+	let isShowing = false;
+	let showBox = () => {
+		if (!isShowing) {
+			LogInit.log('Unhide & focus SearchForm');
 			searchForm.classList.remove('hidden');
 			searchBox.focus();
 			searchBox.select();
+			isShowing = true;
 		}
-		// Initialize the search buttons
-		let buttonBox = document.getElementById('SearchButtons');
+	};
+	let hideBox = () => {
+		if (isShowing) {
+			LogInit.log('Hide SearchForm');
+			searchForm.classList.add('hidden');
+			isShowing = false;
+		}
+	};
+	let filterParams = {  //default, will be modified
+		box: searchBox,
+		onExit: null,
+		leader: FilterLeader,
+	};
+	// Set up initial & dynamic display on Enter
+	if (doesSearch) {
+		// Set Initial Show
+		showBox();
+		// Set Enter & Exit behavior
+		if (doesFilter != 'no') {
+			GlobalKeyDown.set('', FilterLeader, ev => {
+				// Focus SearchBox and let Leader through
+				searchBox.focus();
+			});
+		} else {
+			GlobalKeyDown.remove('', FilterLeader);
+		}
+	} else {
+		// Set Initial Show
+		if (doesFilter == 'always') {
+			showBox();
+		} else {
+			hideBox();
+		}
+		// Set Enter & Exit behavior
+		if (doesFilter != 'no') {
+			GlobalKeyDown.set('', FilterLeader, ev => {
+				if (isShowing) {
+					// Focus SearchBox and let Leader through
+					searchBox.focus();
+				} else {
+					// Show SearchBox and discard Leader
+					showBox();
+					ev.preventDefault();
+				}
+			});
+		} else {
+			GlobalKeyDown.remove('', FilterLeader);
+		}
+		if (doesFilter == 'dynamic') {
+			filterParams.onExit = hideBox;
+		}
+		// Other params
+		filterParams.leader = '';  //use no Leader in SearchBox self
+	}
+	// Set up buttonBox for Search
+	let buttonBox = document.getElementById('SearchButtons');
+	if (doesSearch) {
+		// There are SearchButtens, fill SearchForm
+		LogInit.log('There are ' + parsed.searchButtonDefs.length + ' SearchButtonDefs');
+		buttonBox.classList.remove('hidden');
 		buttonBox.textContent = '';
 		addSearchButtons(parsed, searchBox, buttonBox);
 	} else {
-		// No SearchButtons defined, hide SearchForm
-		LogInit.log('There are no SearchButtonDefs');
-		if (searchForm) {
-			LogInit.log('Hide SearchForm');
-			searchForm.classList.add('hidden');
-		}
+		buttonBox.classList.add('hidden');
+	}
+	// Set up FilterFunction
+	if (doesFilter != 'no') {
+		addFilterFunction(filterParams);
 	}
 	timer2.end();
 
@@ -8169,7 +8528,7 @@ window.onload = init;
 </form>
 
 <form id="SearchForm" class="search-form hidden">
-  Search:
+  <span id="LblSearch">Search:</span>
   <input id="SearchBox" name="q" type="text" inputmode="search" autocorrect="off" autocapitalize="off" autocomplete="off" size="40" class="textbox"/>
   <span id="SearchButtons"></span>
 </form>

@@ -19,7 +19,55 @@
 Go to <a href="toc.html">Table of Contents</a>.
 
 
-<h1>Favorites and ToDo - Search Functions</h1>
+<h1>Favorites and ToDo - Filter &amp; Search Functions</h1>
+
+<p> The text box at the top of the page (the <i>Search Box</i>) can be used for
+<a href="#filter">filtering</a> the links on the page as well as <a
+href="#search">searching</a> with a search engine outside of the page.  <p>
+
+
+<a name="filter"></a>
+<h2>Page Filter</h2>
+
+<p>
+If the contents of the Search Box starts with a '/', the page is filtered at
+every key stroke.
+</p>
+
+<p>
+These are the filter rules:
+<ul>
+<li>The filter is applied to the visible text of each link, including its
+    parents.
+<li>The filter is case-insensitive.
+<li>If a link matches, its parents and children are shown too.
+<li>The <code>*</code> wildcard or <code>double space</code> can be used to
+    match any characters, even spanning across parents/children.
+</ul>
+</p>
+
+<p>
+Special keys in filter mode:
+<ul>
+<li><em>Enter</em>: If a single, clickable link matches, follow that link. If
+    all matching items are not clickable, apply this rule to the parents.
+<li><em>Esc</em>, <em>Ctrl-C</em>: Leave filter mode.
+</ul>
+</p>
+
+
+<a name="search"></a>
+<h2>Search Engines</h2>
+
+<p>
+When text is entered in the Search Box, clicking any of the buttons sends the
+text to the associated search engine. The available search engines can be
+configured with the <code>!search</code> configuration.
+</p>
+
+
+<a name="search-functions"></a>
+<h2>Search Functions</h2>
 
 <p>
 The line <code>!search identifier | label | tooltip | icon |
