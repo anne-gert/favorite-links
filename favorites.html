@@ -5098,7 +5098,15 @@ var FillScaler = new ResizeObserver(function(entries) {
 	}
 });
 
-let RenderedItems = null;  // array of { ctl, box?, link, parent, visible, path } objects
+// Array to keep track of displayed Items.
+// Fields:
+// - link: Link object from the parsed object that this Item displays.
+// - parent: RenderedItem object of the parent, null if in rootLinks.
+// - ctl: DOM element that displays this link.
+// - box: DOM element that holds the entire bounding box that this Item should respond to (may be null).
+// - visible: Function that returns if this Item and all its parents are expanded (true) or collapsed (false).
+// - path: The path of this Item as used by isExpanded().
+let RenderedItems = null;
 
 // All RendereedItems have a parent.
 // This function builds a look-up structure and returns the item's children.
@@ -5464,7 +5472,7 @@ function processSearchInput(searchBox, getSearchUrl, getDomainSearchUrl = getWit
 	}
 }
 
-// Create search button to container and set up the event callback.
+// Create search button in container and set up the event callback.
 // This also adds icons to the buttons. Do that here instead of with
 // static HTML, because I saw that the browser tries to render static
 // images before the JavaScript generated ones and I'd like to render
