@@ -7822,15 +7822,18 @@ function processLinks(links, cancel = null) {
 		leader: FilterLeader,
 	};
 	// Set up initial & dynamic display on Enter
+	let tip = null;
+	let activate = null;
 	if (doesSearch) {
 		// Set Initial Show
 		showBox();
 		// Set Enter & Exit behavior
 		if (doesFilter != 'no') {
-			GlobalKeyDown.set('', FilterLeader, ev => {
-				// Focus SearchBox and let Leader through
+			activate = () => {
 				searchBox.focus();
-			});
+			};
+			GlobalKeyDown.set('', FilterLeader, activate);
+			tip = 'Search or /Filter';
 		} else {
 			GlobalKeyDown.remove('', FilterLeader);
 		}
@@ -7843,16 +7846,18 @@ function processLinks(links, cancel = null) {
 		}
 		// Set Enter & Exit behavior
 		if (doesFilter != 'no') {
-			GlobalKeyDown.set('', FilterLeader, ev => {
+			activate = () => {
 				if (isShowing) {
-					// Focus SearchBox and let Leader through
 					searchBox.focus();
 				} else {
-					// Show SearchBox and discard Leader
 					showBox();
-					ev.preventDefault();
 				}
+			};
+			GlobalKeyDown.set('', FilterLeader, ev => {
+				if (!isShowing) ev.preventDefault();  //discard Leader if not yet showing
+				activate();
 			});
+			tip = 'Filter';
 		} else {
 			GlobalKeyDown.remove('', FilterLeader);
 		}
@@ -7862,6 +7867,15 @@ function processLinks(links, cancel = null) {
 		// Other params
 		filterParams.leader = '';  //use no Leader in SearchBox self
 	}
+	if (tip) {
+		GlobalKeyDown.set('c', 'f', ev => {  //Ctrl-F
+			searchBox.placeholder = tip;
+			activate?.call();
+		});
+	} else {
+		GlobalKeyDown.remove('c', 'f');
+	}
+	if (searchBox.placeholder) searchBox.placeholder = tip;  //update previous
 	// Set up buttonBox for Search
 	let buttonBox = document.getElementById('SearchButtons');
 	if (doesSearch) {
