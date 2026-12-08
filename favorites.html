@@ -5234,7 +5234,7 @@ function buildRenderedChildren(item) {
 		// Not already built
 		// Ensure RenderedItems is sorted in order of lineNum, since that's the
 		// order of definition and the order the children should be in.
-		RenderedItems.sort((a, b) => a.link.lineNum - a.link.lineNum);
+		RenderedItems.sort((a, b) => a.link.lineNum - b.link.lineNum);
 		// Visit each element exactly once in correct order
 		RenderedItems.roots = [];
 		for (let i = 0; i < RenderedItems.length; ++i) {
