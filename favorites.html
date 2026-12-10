@@ -5847,7 +5847,6 @@ function addFilterFunction(params) {
 		params.onExit?.call();  //is ok to call when already exited
 	};
 	GlobalKeyDown.set('', 'Escape', resetFilter);
-	GlobalKeyDown.set('c', 'c', resetFilter);
 	SearchBoxAfterKeyUp.default(ev => {
 		//LogSearch.debug(`KeyUp bubble '${ev.key}'/${ev.code}, value='${searchBox.value}'`);
 		let ll = params.leader.length;
@@ -7789,7 +7788,7 @@ function processLinks(links, cancel = null) {
 	//    true |  always ||     Yes |  Focus |      - |   Start | Stop
 	// Generally (handled between here and addFilterFunction):
 	// - On Enter: When FilterLeader is pressed for the first time.
-	// - On Exit: When Escape or Ctrl-C is pressed.
+	// - On Exit: When Escape is pressed.
 	// - On Start: When FilterString became non-empty.
 	// - On Stop: When FilterString became empty.
 	timer2 = logTimer(LogInit.important, 'Render SearchButtons...');
