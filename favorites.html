@@ -1679,21 +1679,7 @@ function CreateGlobalListener(evType, element = window, useCapture = false) {
 	let _fallback = null;
 
 	// Set the global handler to look through _handlers and call the first.
-	element.addEventListener(evType, ev => {
-		for (let h in _handlers) {
-			k = h.split(':');
-			if (isKey(ev, k[0], k[1])) {
-				LogSearch.log(`GlobalListener: match '${evType}' '${h}'`);
-				_handlers[h](ev);
-				return;
-			}
-		}
-		if (_fallback) {
-			LogSearch.log(`GlobalListener: match '${evType}' fallback`);
-			_fallback(ev);
-			return;
-		}
-	}, useCapture);
+	element.addEventListener(evType, handle, useCapture);
 
 	// Set a new handler for this modifiers/key combination.
 	// See isKey() for the definition.
@@ -1711,16 +1697,40 @@ function CreateGlobalListener(evType, element = window, useCapture = false) {
 		delete _handlers[k];
 	}
 
+	// Unset all handlers
+	function clear() {
+		_handlers = {};
+		_fallback = null;
+	}
+
 	// Set a fallback handler if no specific handler is known.
 	function fallback(handler) {
 		_fallback = handler;
+	}
+
+	function handle(ev) {
+		for (let h in _handlers) {
+			k = h.split(':');
+			if (isKey(ev, k[0], k[1])) {
+				LogSearch.log(`GlobalListener: match '${evType}' '${h}'`);
+				_handlers[h](ev);
+				return;
+			}
+		}
+		if (_fallback) {
+			LogSearch.log(`GlobalListener: match '${evType}' fallback`);
+			_fallback(ev);
+			return;
+		}
 	}
 
 	// Return the object.
 	return {
 		set : set,
 		remove : remove,
+		clear : clear,
 		default : fallback,
+		do : handle,
 	};
 }
 
@@ -5878,6 +5888,12 @@ function addFilterFunction(params) {
 	});
 }
 
+// Deactivate the hoos that addFilterFunction set.
+function rmFilterFunction() {
+	if (SearchBoxBeforeKeyDown) SearchBoxBeforeKeyDown.clear();
+	if (SearchBoxAfterKeyUp) SearchBoxAfterKeyUp.clear();
+}
+
 // }}}
 
 // Edit Settings {{{
@@ -7694,6 +7710,12 @@ function getLinksReadOnly() {
 	return LinksReadOnly;
 }
 
+// Return true if Search/FilterBox is showing
+function getSearchBoxShowing() {
+	let searchForm = document.getElementById('SearchForm');
+	return !searchForm.classList.contains('hidden');
+}
+
 // From the Links configuration, parse its content and display it.
 // This function may throw a UserInputError exceptions when something is wrong
 // with the contents of the Links variable.
@@ -7798,7 +7820,7 @@ function processLinks(links, cancel = null) {
 	// after going back to this page.
 	let searchForm = document.getElementById('SearchForm');
 	let searchBox = document.getElementById('SearchBox');
-	let isShowing = false;
+	let isShowing = getSearchBoxShowing();
 	let showBox = () => {
 		if (!isShowing) {
 			LogInit.log('Unhide & focus SearchForm');
@@ -7823,6 +7845,7 @@ function processLinks(links, cancel = null) {
 	// Set up initial & dynamic display on Enter
 	let tip = null;
 	let activate = null;
+	LogInit.log(`Update SearchBox (doesSearch=${doesSearch}, doesFilter=${doesFilter}, isShowing=${isShowing})`);
 	if (doesSearch) {
 		// Set Initial Show
 		showBox();
@@ -7887,8 +7910,11 @@ function processLinks(links, cancel = null) {
 		buttonBox.classList.add('hidden');
 	}
 	// Set up FilterFunction
+	LogInit.log('FilterFunction: ' + doesFilter);
 	if (doesFilter != 'no') {
 		addFilterFunction(filterParams);
+	} else {
+		rmFilterFunction();
 	}
 	timer2.end();
 

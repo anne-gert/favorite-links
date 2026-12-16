@@ -13,6 +13,7 @@ let TestSets = [
 	'test/testcases-updatelinks.tsv',
 	'test/testcases-sync.tsv',
 	'test/testcases-dragdrop.tsv',
+	'test/testcases-filter.tsv',
 ];
 
 // Mock implementations {{{
@@ -750,6 +751,35 @@ function calcETag(contents) {
 	return len + '-' + sum;
 }
 
+// Create a Key Event that can be used in testing.
+function createKeyEvent(key) {
+	let code;
+	if (key == 'Enter') code = 13;
+	else if (key == 'Escape') code = 27;
+	else code = key.charCodeAt(0);
+	let _preventDefault = false, _stopPropagation = false;
+	let ev = {
+		// Key definition
+		key: key,
+		code: code,
+		altKey: false,
+		ctrlKey: false,
+		metaKey: false,
+		shiftKey: false,
+		// PreventDefault handling
+		preventDefault: () => _preventDefault = true,
+		getPreventDefault: () => _preventDefault,
+		getDoDefault: () => !_preventDefault,
+		// StopPropagation handling
+		stopPropagation: () => _stopPropagation = true,
+		getStopPropagation: () => _stopPropagation,
+		getDoPropagation: () => !_stopPropagation,
+		// Extra functions
+		isControl: () => code < 32,
+	};
+	return ev;
+}
+
 // }}}
 
 // Initialization {{{
@@ -795,9 +825,11 @@ let KnownColumns = [
 	'iniOverrideArg', 'iniLoadArg', 'iniSaveArg',
 	'iniLinks', 'iniRemoteFile', 'iniCleanLinks',
 	'expLinks', 'expRemoteFile', 'expCleanLinks',
+	'expNumItems',
 	'expDispLinks', 'expUplDisabled', 'expConflict', 'expStatus',
 	'cnfAction', 'cnfLinks', 'cnfLoadOpt1', 'cnfLoadOpt2', 'cnfSaveOpt',
 	'dropSource', 'dropWhere', 'dropTarget',
+	'filterShow', 'filter',
 ];
 
 async function readTests(url) {
@@ -879,6 +911,7 @@ async function readTests(url) {
 				value = value.replaceAll(/\\n/g, '\n');  //un-escape linefeed \\n -> \n
 				value = value.replaceAll(/\\r/g, '\r');  //un-escape carriage return \\r -> \r
 				value = value.replaceAll(/\\t/g, OneIndent);  //replace tabs \\t -> OneIndent
+				value = value.replaceAll(/\\e/g, '\x1B'); b //replace Escape
 				// Perform '~' shorthand (to avoid many \n\t)
 				let m = value.match(/^~(.*)$/s);  //indicates this shorthand syntax
 				if (m) {
@@ -1035,6 +1068,7 @@ async function executeTest(data) {
 	let doSetRemoteFile = data.iniRemoteFile !== undefined;
 	let doConfigAction = data.cnfAction != null;
 	let doDrop = data.dropSource != null || data.dropWhere != null || data.dropTarget != null;
+	let doFilter = data.filter !== undefined;
 
 	let doResetStorage = doLoad, doResetArgs = doLoad;  //Always a reset when loading
 
@@ -1086,6 +1120,10 @@ async function executeTest(data) {
 			}
 			if (isInvalid) Data.ignoreCleanTag(true);
 		}
+	}
+
+	if (data.filterShow !== undefined) {
+		FilterShow = data.filterShow;
 	}
 
 	// Set the Remote File contents
@@ -1167,6 +1205,41 @@ async function executeTest(data) {
 		await wait();
 	}
 
+	if (doFilter) {
+		let searchBox = document.getElementById('SearchBox');
+		searchBox.value = '';
+
+		let simKey = ch => {
+			let ev = createKeyEvent(ch);
+			GlobalKeyDown.do(ev);
+			if (getSearchBoxShowing()) {
+				if (ev.getDoPropagation()) {
+					SearchBoxBeforeKeyDown.do(ev);
+				}
+				if (ev.getDoPropagation() && ev.getDoDefault() && !ev.isControl()) {
+					searchBox.value += ch;
+				}
+				if (ev.getDoPropagation()) {
+					SearchBoxAfterKeyUp.do(ev);
+				}
+			}
+		};
+
+		// Simulate setting the filter string
+		LogTest.debug(`Set Filter='${data.filter}' (FilterShow=${FilterShow})`);
+		for (let i = 0; i < data.filter.length; ++i) {
+			let ch = data.filter.charAt(i);
+			if (ch == '\r') ch = 'Enter'
+			else if (ch == '\x1B') ch = 'Escape';
+			simKey(ch);
+		}
+
+		// Let show/hide FilterBox settle down
+		await sleep(100);
+	} else {
+		LogTest.debug('No Filter');
+	}
+
 	suspendStatus();
 
 	// Check expected result (only if the expected result is available)
@@ -1175,6 +1248,20 @@ async function executeTest(data) {
 		let links = Data.readLocalLinks();
 		if (!linksEqual(links, data.expLinks)) {
 			LogTest.error('Test ' + data.name + ': Links (=' + renderValue(links) + ') has not expected value (=' + renderValue(data.expLinks) + ')');
+			++result.errors;
+		}
+	}
+	if (data.expNumItems !== undefined) {
+		// Count the number of filtered-in links
+		let numItems = 0;
+		for (let i = 0; i < RenderedItems.length; ++i) {
+			let item = RenderedItems[i];
+			let fin = item.filterIn;
+			if (fin === 0) continue;  //is filtered out
+			++numItems;
+		}
+		if (numItems != data.expNumItems) {
+			LogTest.error('Test ' + data.name + ': NumItems (=' + renderValue(numItems) + ') has not expected value (=' + renderValue(data.expNumItems) + ')');
 			++result.errors;
 		}
 	}

@@ -1,0 +1,116 @@
+name	skipInit	iniLinks	cnfAction	cnfLinks	filterShow	filter	expNumItems
+
+# Test Enter/Exit Filter mode
+
+# Set up initial display without Search
+1.1 Initial Display no Search		~Test Enter/Exit~.Words~..foo~..BAR~...x~..baz~.Flintstones~..Fred~..Wilma~..Barney					10
+
+# Filter with FilterShow=always
+1.2(1) Set FilterShow=always	KEEP				always		10
+1.2(2) Filter(always) no Leader	CONTINUE					foo	3
+1.2(3) Filter(always) with Leader	CONTINUE					/bar	0
+1.2(4) Filter(always) Escape	CONTINUE					foo\e	10
+1.2(5) Filter(always) Escape	CONTINUE					foo\ebar	6
+
+# Filter with FilterShow=no
+1.3(1) Set FilterShow=no	KEEP				no		10
+1.3(2) Filter(no) no Leader	CONTINUE					foo	10
+1.3(3) Filter(no) with Leader	CONTINUE					/foo	10
+
+# Filter with FilterShow=dynamic
+1.4(1) Set FilterShow=dynamic	KEEP				dynamic		10
+1.4(2) Filter(dyn) no Leader	CONTINUE					foo	10
+1.4(3) Filter(dyn) with Leader	CONTINUE					/bar	6
+1.4(4) Filter(dyn) with Escape	CONTINUE					/foo\e	10
+1.4(5) Filter(dyn) with Escape	CONTINUE					/foo\e/bar	6
+
+# Set up initial display with Search
+2.1 Initial Display with Search		~Test Enter/Exit~.Words~..foo~..BAR~...x~..baz~.Filtstones~..Fred~..Wilma~..Barney~!search ddg					10
+
+# Search+Filter with FilterShow=always
+2.2(1) Set FilterShow=always	KEEP				always		10
+2.2(2) Filter(always) no Leader	CONTINUE					bar	10
+2.2(3) Filter(always) with Leader	CONTINUE					/foo	3
+2.2(4) Filter(always) Escape	CONTINUE					/foo\e	10
+2.2(5) Filter(always) Escape	CONTINUE					/foo\e/bar	6
+
+# Search+Filter with FilterShow=no
+2.3(1) Set FilterShow=no	KEEP				no		10
+2.3(2) Filter(no) no Leader	CONTINUE					bar	10
+2.3(3) Filter(no) with Leader	CONTINUE					/foo	10
+
+# Search+Filter with FilterShow=dynamic
+2.4(1) Set FilterShow=dynamic	KEEP				dynamic		10
+2.4(2) Filter(dyn) no Leader	CONTINUE					foo	10
+2.4(3) Filter(dyn) with Leader	CONTINUE					/bar	6
+2.4(4) Filter(dyn) with Escape	CONTINUE					/foo\e	10
+2.4(5) Filter(dyn) with Escape	CONTINUE					/foo\e/bar	6
+
+
+# Test changing mode when config changes
+
+# FilterMode=Always
+3.1(1.1) Initial Display no Search		~Test Change Mode~.Letters~..Foo~..Bar~.Baz			always		5
+3.1(1.2) Filter uses no Leader	CONTINUE					/bar	0
+3.1(1.3) Filter Text	CONTINUE					bar	3
+3.1(2.1) Add Search	CONTINUE		save	~Test Change Mode~.Letters~..Foo~..Bar~.Baz~!search ddg			5
+3.1(2.2) Filter uses Leader	CONTINUE					/bar	3
+3.1(2.3) Search Text	CONTINUE					bar	5
+3.1(3.1) Remove Search	CONTINE		save	~Test Change Mode~.Letters~..Foo~..Bar~.Baz			5
+3.1(3.2) Filter uses no Leader	CONTINUE					/bar	0
+3.1(3.3) Filter Text	CONTINUE					bar	3
+3.1(4.1) Add Search	CONTINUE		save	~Test Change Mode~.Letters~..Foo~..Bar~.Baz~!search ddg			5
+3.1(4.2) Filter uses Leader	CONTINUE					/bar	3
+3.1(4.3) Search Text	CONTINUE					bar	5
+
+# FilterMode=No
+3.2(1.1) Initial Display no Search		~Test Change Mode~.Letters~..Foo~..Bar~.Baz			no		5
+3.2(1.2) Filter Disabled	CONTINUE					/bar	5
+3.2(1.3) Filter Disabled	CONTINUE					bar	5
+3.2(2.1) Add Search	CONTINUE		save	~Test Change Mode~.Letters~..Foo~..Bar~.Baz~!search ddg			5
+3.2(2.2) Filter Disabled	CONTINUE					/bar	5
+3.2(2.3) Filter Disabled	CONTINUE					bar	5
+3.2(3.1) Remove Search	CONTINE		save	~Test Change Mode~.Letters~..Foo~..Bar~.Baz			5
+3.2(3.2) Filter Disabled	CONTINUE					/bar	5
+3.2(3.3) Filter Disabled	CONTINUE					bar	5
+3.2(4.1) Add Search	CONTINUE		save	~Test Change Mode~.Letters~..Foo~..Bar~.Baz~!search ddg			5
+3.2(4.2) Filter Disabled	CONTINUE					/bar	5
+3.2(4.3) Filter Disabled	CONTINUE					bar	5
+
+# FilterMode=Dynamic
+3.3(1.1) Initial Display no Search		~Test Change Mode~.Letters~..Foo~..Bar~.Baz			dynamic		5
+3.3(1.2) Filter uses Leader	CONTINUE					/bar	3
+3.3(1.3) Filter Changed	CONTINUE					baz	2
+3.3(1.4) Filter Hidden	CONTINUE					\ebar	5
+3.3(2.1) Add Search	CONTINUE		save	~Test Change Mode~.Letters~..Foo~..Bar~.Baz~!search ddg			5
+3.3(2.2) Filter uses Leader	CONTINUE					/bar	3
+3.3(2.3) Search Text	CONTINUE					bar	5
+3.3(3.1) Remove Search	CONTINE		save	~Test Change Mode~.Letters~..Foo~..Bar~.Baz			5
+3.3(3.2) Filter uses Leader	CONTINUE					/bar	3
+3.3(3.3) Filter Changed	CONTINUE					baz	2
+3.3(3.4) Filter Hidden	CONTINUE					\ebar	5
+3.3(4.1) Add Search	CONTINUE		save	~Test Change Mode~.Letters~..Foo~..Bar~.Baz~!search ddg			5
+3.3(4.2) Filter uses Leader	CONTINUE					/bar	3
+3.3(4.3) Search Text	CONTINUE					bar	5
+
+
+# Test filtering itself
+
+# Test special names
+4.1 Initial Display no Search		~Test Names~.Text~..Some *bold*~ Domains~..http://dom.ain/derive-the-name~..= http://literal.domain~.._ http://emp.ty			always		7
+4.2 Filter children	CONTINUE					names	7
+4.3 Filter bold	CONTINUE					me bold	3
+4.4 Filter parent+child	CONTINUE					text some	3
+4.5 Filter parent+child	CONTINUE					text bold	0
+4.6 Filter match range	CONTINUE					text*bold	3
+4.7 Filter match range	CONTINUE					text  bold	3
+4.8 Filter children	CONTINUE					domains	5
+4.9 Filter derived name	CONTINUE					derive the name	3
+4.10 Filter derived name	CONTINUE					derive-the-name	0
+4.11 Filter automatic name	CONTINUE					literal domain	0
+4.12 Filter automatic name	CONTINUE					literal.domain	3
+4.13 Filter automatic name	CONTINUE					http	3
+
+
+# vim: set filetype=tsv vartabstop=35,15,25,10,25,15,20,15 nowrap:
+
