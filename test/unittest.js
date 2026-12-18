@@ -911,7 +911,7 @@ async function readTests(url) {
 				value = value.replaceAll(/\\n/g, '\n');  //un-escape linefeed \\n -> \n
 				value = value.replaceAll(/\\r/g, '\r');  //un-escape carriage return \\r -> \r
 				value = value.replaceAll(/\\t/g, OneIndent);  //replace tabs \\t -> OneIndent
-				value = value.replaceAll(/\\e/g, '\x1B'); b //replace Escape
+				value = value.replaceAll(/\\e/g, '\x1B');  //replace Escape
 				// Perform '~' shorthand (to avoid many \n\t)
 				let m = value.match(/^~(.*)$/s);  //indicates this shorthand syntax
 				if (m) {
